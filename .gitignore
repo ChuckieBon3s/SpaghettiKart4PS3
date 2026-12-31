@@ -1,0 +1,11 @@
+build/
+*.o2r
+*.otr
+*.z64
+*.n64
+*.v64
+*.pkg
+*.zip
+*.elf
+*.bin
+__pycache__/
