@@ -15,7 +15,7 @@ The repository tracks source and a pointer to the upstream project. It does not 
 
 ## Build
 
-On Linux use Git, GCC, Python 3.10+, Bash, and host libzip with the libzip.so.5 ABI. Fetch the immediate submodule only for this test. In a standalone source ZIP, set UPSTREAM to the extracted SpaghettiKart source directory instead.
+On Linux use Git, GCC, Python 3.10+, Bash, and host libzip development files (libzip-dev). Fetch the immediate submodule only for this test. In a standalone source ZIP, set UPSTREAM to the extracted SpaghettiKart source directory instead.
 
 ```bash
 git clone https://github.com/ChuckieBon3s/SpaghettiKart4PS3.git

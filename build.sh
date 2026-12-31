@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 python3 prepare.py "${UPSTREAM:-upstream}"
 python3 fixture.py
-gcc -std=gnu11 -DHOST -O2 -Ibuild main.c -l:libzip.so.5 -lm -o build/check
+gcc -std=gnu11 -DHOST -O2 -Ibuild main.c -lzip -lm -o build/check
 build/check
 if [[ ${1:-} == test ]];then exit 0;fi
 : "${PS3DEV:?Set PS3DEV}"
