@@ -1,7 +1,7 @@
 """Compare the local pkg directory with the files extracted by PSL1GHT."""
 import pathlib, subprocess, tempfile
 here=pathlib.Path(__file__).resolve().parent
-pkg=here/'SpaghettiKart-PS3-TrackProbe-0.1.pkg'
+pkg=here/'SpaghettiKart-PS3-TrackProbe-0.2.pkg'
 with tempfile.TemporaryDirectory() as d:
     subprocess.run(['pkg','-x',pkg],cwd=d,check=True)
     root=pathlib.Path(d)/'UP0001-SPKT00001_00-SPAGHETTIKART001'

@@ -30,6 +30,7 @@ static int gIsMirrorMode;
 typedef struct {
   int n;
   char name[96];
+  int course;
   TrackPathPoint pts[MAXPTS];
 } Route;
 static Route routes[LIMIT];
@@ -52,24 +53,66 @@ static int readall(struct zip_file *f, unsigned char *b, int len) {
   }
   return 1;
 }
+typedef struct {
+  s16 x, y, z;
+  u16 course;
+  U color;
+} Vertex;
+static Vertex cloud[200000];
+static char keys[64][64];
+static int pointCount, keyCount, hide, tilt;
+static int key(const char *name) {
+  const char *a = strstr(name, "tracks/");
+  if (!a)
+    return 0;
+  a += 7;
+  const char *b = strchr(a, '/');
+  if (!b || b == a || b - a > 63)
+    return 0;
+  char k[64] = {0};
+  memcpy(k, a, b - a);
+  for (int i = 1; i <= keyCount; i++)
+    if (!strcmp(k, keys[i]))
+      return i;
+  if (keyCount >= 63)
+    return 0;
+  strcpy(keys[++keyCount], k);
+  return keyCount;
+}
 static int loadEntry(struct zip_file *f, const char *name) {
   unsigned char header[68];
   if (!readall(f, header, sizeof header))
     return 0;
   int be = 0;
   U tag = read32(header + 4, 0);
-  if (tag != 0x50415453 && tag != 0x43565458 && tag != 0x5343544e) {
+  if (tag != 0x50415453 && tag != 0x4f565458 && tag != 0x43565458 &&
+      tag != 0x5343544e) {
     be = 1;
     tag = read32(header + 4, 1);
   }
-  if (tag != 0x50415453 && tag != 0x43565458 && tag != 0x5343544e)
+  if (tag != 0x50415453 && tag != 0x4f565458 && tag != 0x43565458 &&
+      tag != 0x5343544e)
     return 0;
   if (read32(header + 8, be) != 0)
     return -1;
   U n = read32(header + 64, be);
   if (!n || n > 1000000)
     return -1;
-  if (tag == 0x43565458) {
+  if (tag == 0x43565458 || tag == 0x4f565458) {
+    int stride = tag == 0x43565458 ? 14 : 16;
+    if (n > 4096 || n > 200000 - pointCount)
+      return -1;
+    int id = key(name);
+    static unsigned char data[4096 * 16];
+    if (!readall(f, data, n * stride))
+      return -1;
+    for (U j = 0; j < n; j++) {
+      unsigned char *p = data + stride * j;
+      U color = (p[stride - 4] << 16) | (p[stride - 3] << 8) | p[stride - 2];
+      cloud[pointCount++] =
+          (Vertex){read16(p, be), read16(p + 2, be), read16(p + 4, be), id,
+                   ((color >> 1) & 0x7f7f7f) + 0x233044};
+    }
     vertices++;
     return 0;
   }
@@ -90,6 +133,7 @@ static int loadEntry(struct zip_file *f, const char *name) {
   }
   temp[n] = (TrackPathPoint){-32768, -32768, -32768, 0};
   Route *r = routes + total;
+  r->course = key(name);
   r->n = process_path_data(r->pts, temp);
   if (r->n < 2)
     return -1;
@@ -177,12 +221,13 @@ static int inspect(const char *path, int kart) {
   return num;
 }
 static void scan(void) {
-  total = cur = bad = vertices = sections = 0;
+  pointCount = keyCount = total = cur = bad = vertices = sections = 0;
   cursor = 0;
   origin[0] = 0;
   engine = inspect(ROOT "spaghetti.o2r", 0);
 #ifdef HOST
-  game = inspect(ROOT "fixture.o2r", 1);
+  game = inspect(getenv("KART_TEST") ? getenv("KART_TEST") : ROOT "fixture.o2r",
+                 1);
 #else
   game = inspect(ROOT "mk64.o2r", 1);
 #endif
@@ -193,6 +238,16 @@ static void scan(void) {
     game = inspect(path, 1);
   }
 #endif
+#ifndef HOST
+  if (game <= 0)
+    game = inspect(ROOT "courses.zip", 1);
+#endif
+  if (total > 1)
+    for (int i = 1; i < total; i++)
+      if (strstr(routes[i].name, "mario_raceway_track_waypoints")) {
+        cur = i;
+        break;
+      }
   char buf[256];
   snprintf(
       buf, sizeof buf,
@@ -212,7 +267,7 @@ static void draw(void) {
   box(0, 0, W, H, BG);
   box(0, 0, W, 5, AMBER);
   label(48, 28, "SPAGHETTI KART", 2, PAPER);
-  label(663, 37, "PS3  /  TRACK PROBE  0.1", 1, TEAL);
+  label(663, 37, "PS3  /  TRACK PROBE  0.2", 1, TEAL);
   if (game <= 0)
     snprintf(buf, sizeof buf,
              "Harbour preview    /    Add mk64.o2r to a FAT32 USB drive for "
@@ -238,11 +293,29 @@ static void draw(void) {
         maxz = p.z;
     }
     float s = fminf(785.f / (maxx - minx + 1), 260.f / (maxz - minz + 1));
+    int rendered = 0;
+    if (!hide && r->course)
+      for (int i = 0; i < pointCount; i++) {
+        Vertex v = cloud[i];
+        if (v.course != r->course)
+          continue;
+        int x =
+            480 + ((gIsMirrorMode ? -(int)v.x : v.x) - (minx + maxx) * .5f) * s;
+        int y = 265 + ((v.z - (minz + maxz) * .5f) * (tilt ? .64f : 1.f) -
+                       (tilt ? .85f * v.y : 0)) *
+                          s;
+        if (x > 47 && x < 911 && y > 111 && y < 417) {
+          box(x, y, 2, 2, v.color);
+          rendered++;
+        }
+      }
     int px = 0, py = 0, mx = 0, my = 0, k = (int)cursor % r->n;
     for (int i = 0; i < r->n; i++) {
       int x = 480 + (r->pts[i].x - (minx + maxx) * .5f) * s,
-          y = 265 + (r->pts[i].z - (minz + maxz) * .5f) * s;
-      if (i)
+          y = 265 + ((r->pts[i].z - (minz + maxz) * .5f) * (tilt ? .64f : 1.f) -
+                     (tilt ? .85f * r->pts[i].y : 0)) *
+                        s;
+      if (i && y > 111 && y < 417 && py > 111 && py < 417)
         line(px, py, x, y,
              is_path_point_in_range(i, k, 1, 1, r->n) > 0 ? AMBER : TEAL);
       if (i == k) {
@@ -252,10 +325,12 @@ static void draw(void) {
       px = x;
       py = y;
     }
-    box(mx - 5, my - 5, 12, 12, PAPER);
-    box(mx - 3, my - 3, 8, 8, AMBER);
-    snprintf(buf, sizeof buf, "%d/%d  %.48s   %d points  %s", cur + 1, total,
-             r->name, r->n, gIsMirrorMode ? "MIRROR" : "");
+    if (my > 116 && my < 414) {
+      box(mx - 5, my - 5, 12, 12, PAPER);
+      box(mx - 3, my - 3, 8, 8, AMBER);
+    }
+    snprintf(buf, sizeof buf, "%d/%d  %.40s   %d nodes  %d dots  %s", cur + 1,
+             total, r->name, r->n, rendered, gIsMirrorMode ? "MIRROR" : "");
     label(48, 435, buf, 1, PAPER);
   } else {
     center(183, game <= 0 ? "Game archive needed" : "No readable V0 paths", 2,
@@ -268,7 +343,7 @@ static void draw(void) {
            SOFT);
   }
   label(48, 482,
-        "LEFT / RIGHT  Path    X  Rescan    TRIANGLE  Mirror    START  Pause   "
+        "L/R Path   X Scan   TRI Mirror   UP Tilt   SQ Dots   START Pause  "
         " O  Exit",
         1, TEAL);
 }
@@ -286,12 +361,20 @@ enum {
 static int step(int held, int press, float dt) {
   if (press & CIRCLE)
     return 1;
+  if (press & UP)
+    tilt = !tilt;
+  if (press & SQUARE)
+    hide = !hide;
   if (press & START)
     paused = !paused;
   if (press & TRI)
     gIsMirrorMode ^= 1;
-  if (press & (TRI | CROSS))
+  if (press & (TRI | CROSS)) {
+    int prev = cur;
     scan();
+    if ((press & TRI) && prev < total)
+      cur = prev;
+  }
   if (total) {
     if (press & (LEFT | RIGHT)) {
       cur = (cur + ((press & RIGHT) ? 1 : total - 1)) % total;
@@ -308,8 +391,34 @@ static int step(int held, int press, float dt) {
 int main(void) {
   scan();
   draw();
+  if (getenv("KART_TEST")) {
+    int visible = 0;
+    for (cur = 0; cur < total; cur++) {
+      draw();
+      if (routes[cur].course)
+        visible++;
+      if (strstr(routes[cur].name, "mario_raceway_track_waypoints")) {
+        FILE *p = fopen("build/real.ppm", "wb");
+        assert(p);
+        fprintf(p, "P6\n%d %d\n255\n", W, H);
+        for (int j = 0; j < H; j++)
+          for (int i = 0; i < W; i++) {
+            U a = frame[j][i];
+            fputc(a >> 16, p);
+            fputc(a >> 8, p);
+            fputc(a, p);
+          }
+        fclose(p);
+      }
+    }
+    printf("vertices %d, track paths %d, courses %d\n", pointCount, visible,
+           keyCount);
+    return !(pointCount > 100000 && visible >= 40 && keyCount >= 16);
+  }
   assert(engine > 0 && total == 3 && bad == 1 && routes[1].n == 4 &&
          routes[2].n == 4);
+  assert(vertices == 2 && pointCount == 2 && cloud[0].x == -999 &&
+         cloud[1].z == 800);
   assert(routes[0].n > 400 && routes[0].pts[0].x == 15 &&
          routes[1].pts[0].x == -50 && routes[2].pts[2].trackSectionId == 300);
   printf("Harbour: %d points\n", routes[0].n);

@@ -12,12 +12,17 @@ P="$PS3DEV/portlibs/ppu"
 ppu-gcc -O2 -std=gnu11 -Ibuild -I"$PSL1GHT/ppu/include" -I"$P/include" main.c -L"$PSL1GHT/ppu/lib" -L"$P/lib" -lrsx -lgcm_sys -lio -lsysutil -lsysfs -lzip -lz -lrt -llv2 -lm -o build/view.elf
 cid=UP0001-SPKT00001_00-SPAGHETTIKART001
 dir=build/pkg
+# Never carry private data over from an earlier package.
+rm -f "$dir/USRDIR/courses.zip"
 mkdir -p "$dir/USRDIR"
+if [[ -n "${KART_COURSES:-}" ]]; then
+  cp "$KART_COURSES" "$dir/USRDIR/courses.zip"
+fi
 ppu-strip build/view.elf -o build/core.elf
 sprxlinker build/core.elf
 make_self_npdrm build/core.elf "$dir/USRDIR/EBOOT.BIN" "$cid"
 cp ICON0.PNG "$dir/"
 cp build/spaghetti.o2r FONT.txt O2R-NOTICE.txt "$dir/USRDIR/"
-sfo --title="SpaghettiKart - Track Probe 0.1" --appid=SPKT00001 -f "$PS3DEV/bin/sfo.xml" "$dir/PARAM.SFO"
-pkg --contentid "$cid" "$dir/" SpaghettiKart-PS3-TrackProbe-0.1.pkg
+sfo --title="SpaghettiKart - Track Probe 0.2" --appid=SPKT00001 -f "$PS3DEV/bin/sfo.xml" "$dir/PARAM.SFO"
+pkg --contentid "$cid" "$dir/" SpaghettiKart-PS3-TrackProbe-0.2.pkg
 python3 verify.py

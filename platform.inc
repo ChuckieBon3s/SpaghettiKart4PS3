@@ -24,7 +24,7 @@ static void logit(const char *msg) {
   }
 }
 int main(void) {
-  logit("SpaghettiKart track probe 0.1");
+  logit("SpaghettiKart track probe 0.2");
   scan();
   gcmContextData *ctx;
   void *host = memalign(1024 * 1024, 32 * 1024 * 1024);
