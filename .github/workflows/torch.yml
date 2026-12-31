@@ -1,0 +1,30 @@
+name: Build PC extractor
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/torch.yml']
+permissions:
+  contents: read
+jobs:
+  torch:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: HarbourMasters/Torch
+          ref: 2d474ddb8da8b213fbdbb49d0273ce31fa955f35
+          submodules: recursive
+          persist-credentials: false
+      - name: Build standalone Linux tool only
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_CXX_FLAGS_RELWITHDEBINFO=-O1 -DUSE_STANDALONE=ON -DBUILD_STORMLIB=OFF
+          cmake --build build --target torch --parallel 3
+          mkdir -p dist
+          cp build/torch dist/
+          sha256sum dist/torch
+      - uses: actions/upload-artifact@v4
+        with:
+          name: torch-linux-x64
+          path: dist/torch
+          retention-days: 3
