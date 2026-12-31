@@ -1,0 +1,14 @@
+name: Track reader
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  paths:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y libzip-dev
+      - run: bash build.sh test
